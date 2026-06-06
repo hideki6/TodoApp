@@ -20,6 +20,7 @@
 		A1000011 /* TodoRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000011 /* TodoRowView.swift */; };
 		A1000012 /* Extensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000012 /* Extensions.swift */; };
 		A1000013 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1000013 /* Assets.xcassets */; };
+		A1000014 /* RankingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000014 /* RankingView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +37,7 @@
 		B1000011 /* TodoRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoRowView.swift; sourceTree = "<group>"; };
 		B1000012 /* Extensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extensions.swift; sourceTree = "<group>"; };
 		B1000013 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B1000014 /* RankingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingView.swift; sourceTree = "<group>"; };
 		C1000001 /* TodoApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TodoApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -90,6 +92,7 @@
 				B1000010 /* CategoryManageView.swift */,
 				B1000011 /* TodoRowView.swift */,
 				B1000012 /* Extensions.swift */,
+				B1000014 /* RankingView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -199,6 +202,7 @@
 				A1000010 /* CategoryManageView.swift in Sources */,
 				A1000011 /* TodoRowView.swift in Sources */,
 				A1000012 /* Extensions.swift in Sources */,
+				A1000014 /* RankingView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

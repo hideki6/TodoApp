@@ -10,6 +10,7 @@ struct AddEditTodoView: View {
     @State private var title = ""
     @State private var notes = ""
     @State private var selectedCategoryId: UUID? = nil
+    @State private var selectedParentId: UUID? = nil
     @State private var hasDueDate = false
     @State private var dueDate = Date()
     @State private var priority: Priority = .medium
@@ -18,18 +19,67 @@ struct AddEditTodoView: View {
 
     private var isEditing: Bool { existingItem != nil }
 
+    // 大項目が存在する（＝子項目を持つ）場合は親設定不可
+    private var hasChildren: Bool {
+        guard let id = existingItem?.id else { return false }
+        return viewModel.todos.contains { $0.parentId == id }
+    }
+
+    private var availableParents: [TodoItem] {
+        viewModel.availableParents(excluding: existingItem?.id)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                // MARK: タイトル
                 Section("タイトル") {
                     TextField("Todoを入力", text: $title)
                 }
 
+                // MARK: メモ
                 Section("メモ") {
                     TextField("メモ（任意）", text: $notes, axis: .vertical)
                         .lineLimit(3...6)
                 }
 
+                // MARK: 階層（親項目）
+                Section {
+                    if hasChildren {
+                        Label("子項目があるため親項目に設定できません", systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Picker("親項目", selection: $selectedParentId) {
+                            Text("なし（大項目）").tag(Optional<UUID>.none)
+                            ForEach(availableParents) { parent in
+                                HStack {
+                                    if let cat = viewModel.category(for: parent.categoryId) {
+                                        Image(systemName: cat.icon)
+                                            .foregroundStyle(Color(hex: cat.colorHex))
+                                    }
+                                    Text(parent.title)
+                                }
+                                .tag(Optional(parent.id))
+                            }
+                        }
+                        .onChange(of: selectedParentId) { _, newParentId in
+                            // 親のカテゴリを継承
+                            if let pid = newParentId,
+                               let parent = viewModel.todos.first(where: { $0.id == pid }),
+                               let catId = parent.categoryId {
+                                selectedCategoryId = catId
+                            }
+                        }
+                    }
+                } header: {
+                    Text("階層")
+                } footer: {
+                    Text("親項目を選ぶと小項目になります")
+                        .font(.caption)
+                }
+
+                // MARK: カテゴリ
                 Section("カテゴリ") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
@@ -40,8 +90,18 @@ struct AddEditTodoView: View {
                         }
                         .padding(.vertical, 4)
                     }
+                    // 親が選ばれているときはカテゴリは親に従う
+                    .disabled(selectedParentId != nil)
+                    .opacity(selectedParentId != nil ? 0.5 : 1)
+
+                    if selectedParentId != nil {
+                        Text("カテゴリは親項目に従います")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
+                // MARK: 優先度
                 Section("優先度") {
                     Picker("優先度", selection: $priority) {
                         ForEach(Priority.allCases) { p in
@@ -51,6 +111,7 @@ struct AddEditTodoView: View {
                     .pickerStyle(.segmented)
                 }
 
+                // MARK: 期限
                 Section("期限") {
                     Toggle("期限を設定", isOn: $hasDueDate)
                     if hasDueDate {
@@ -59,6 +120,7 @@ struct AddEditTodoView: View {
                     }
                 }
 
+                // MARK: 通知
                 if hasDueDate {
                     Section("通知") {
                         if notificationDenied {
@@ -116,18 +178,20 @@ struct AddEditTodoView: View {
         title = item.title
         notes = item.notes
         selectedCategoryId = item.categoryId
+        selectedParentId = item.parentId
         hasDueDate = item.dueDate != nil
         dueDate = item.dueDate ?? Date()
         priority = item.priority
         notificationEnabled = item.notificationEnabled
-
         checkNotificationPermission()
     }
 
     private func checkNotificationPermission() {
         NotificationService.shared.checkAuthorizationStatus { status in
-            if status == .denied { notificationDenied = true; notificationEnabled = false }
-            else if status == .notDetermined {
+            if status == .denied {
+                notificationDenied = true
+                notificationEnabled = false
+            } else if status == .notDetermined {
                 NotificationService.shared.requestAuthorization { granted in
                     if !granted { notificationDenied = true; notificationEnabled = false }
                 }
@@ -140,6 +204,7 @@ struct AddEditTodoView: View {
         item.title = title.trimmingCharacters(in: .whitespaces)
         item.notes = notes
         item.categoryId = selectedCategoryId
+        item.parentId = selectedParentId
         item.dueDate = hasDueDate ? dueDate : nil
         item.priority = priority
         item.notificationEnabled = hasDueDate && notificationEnabled

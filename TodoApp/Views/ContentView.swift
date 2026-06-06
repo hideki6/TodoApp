@@ -14,6 +14,11 @@ struct ContentView: View {
                 .tabItem {
                     Label("カレンダー", systemImage: "calendar")
                 }
+
+            RankingView(viewModel: viewModel)
+                .tabItem {
+                    Label("ランキング", systemImage: "list.number")
+                }
         }
         .onAppear {
             NotificationService.shared.requestAuthorization { _ in }

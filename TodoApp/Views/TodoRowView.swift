@@ -3,10 +3,17 @@ import SwiftUI
 struct TodoRowView: View {
     let item: TodoItem
     let category: Category?
+    var depth: Int = 0          // 0 = 大項目, 1 = 小項目
     let onToggle: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
+            if depth > 0 {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+
             Button(action: onToggle) {
                 Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
@@ -14,9 +21,10 @@ struct TodoRowView: View {
             }
             .buttonStyle(.plain)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
-                    .font(.body)
+                    .font(depth == 0 ? .body : .subheadline)
+                    .fontWeight(depth == 0 ? .medium : .regular)
                     .strikethrough(item.isCompleted)
                     .foregroundStyle(item.isCompleted ? .secondary : .primary)
 
@@ -26,13 +34,11 @@ struct TodoRowView: View {
                             .font(.caption)
                             .foregroundStyle(Color(hex: cat.colorHex))
                     }
-
                     if let due = item.dueDate {
                         Label(due.shortDateString, systemImage: "calendar")
                             .font(.caption)
                             .foregroundStyle(due < Date() && !item.isCompleted ? .red : .secondary)
                     }
-
                     if item.notificationEnabled {
                         Image(systemName: "bell.fill")
                             .font(.caption)
@@ -47,8 +53,7 @@ struct TodoRowView: View {
                 .foregroundStyle(priorityColor)
                 .font(.callout)
         }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
+        .padding(.vertical, depth == 0 ? 4 : 2)
     }
 
     private var priorityColor: Color {

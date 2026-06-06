@@ -22,14 +22,6 @@ enum Priority: Int, Codable, CaseIterable, Identifiable {
         case .high: return "arrow.up.circle.fill"
         }
     }
-
-    var colorName: String {
-        switch self {
-        case .low: return "PriorityLow"
-        case .medium: return "PriorityMedium"
-        case .high: return "PriorityHigh"
-        }
-    }
 }
 
 struct TodoItem: Identifiable, Codable {
@@ -37,6 +29,7 @@ struct TodoItem: Identifiable, Codable {
     var title: String
     var notes: String = ""
     var categoryId: UUID?
+    var parentId: UUID?      // 小項目の場合、大項目のID
     var dueDate: Date?
     var priority: Priority = .medium
     var isCompleted: Bool = false

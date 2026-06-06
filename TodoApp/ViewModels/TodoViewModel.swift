@@ -1,38 +1,102 @@
 import Foundation
 import Combine
 
+// MARK: - Nested display types
+
+struct TodoNode: Identifiable {
+    var id: UUID { item.id }
+    var item: TodoItem
+    var children: [TodoNode]?
+
+    var childrenIfAny: [TodoNode]? {
+        guard let c = children, !c.isEmpty else { return nil }
+        return c
+    }
+}
+
+struct CategoryGroup: Identifiable {
+    var id: String          // category UUID string, or "uncategorized"
+    var category: Category?
+    var nodes: [TodoNode]
+}
+
+// MARK: - ViewModel
+
 final class TodoViewModel: ObservableObject {
     @Published var todos: [TodoItem] = []
     @Published var categories: [Category] = []
+    @Published var rankingOrder: [UUID] = []
     @Published var selectedCategoryId: UUID? = nil
     @Published var showCompleted: Bool = false
 
     private let todosKey = "todos_v1"
     private let categoriesKey = "categories_v1"
+    private let rankingKey = "ranking_order_v1"
 
     init() {
         loadCategories()
         loadTodos()
+        loadRankingOrder()
     }
 
-    // MARK: - Filtered
+    // MARK: - Nested structure
 
-    var filteredTodos: [TodoItem] {
-        todos
-            .filter { showCompleted || !$0.isCompleted }
-            .filter { selectedCategoryId == nil || $0.categoryId == selectedCategoryId }
-            .sorted {
-                if $0.priority.rawValue != $1.priority.rawValue {
-                    return $0.priority.rawValue > $1.priority.rawValue
-                }
-                switch ($0.dueDate, $1.dueDate) {
-                case (.some(let a), .some(let b)): return a < b
-                case (.some, .none): return true
-                case (.none, .some): return false
-                default: return $0.createdAt < $1.createdAt
-                }
+    func buildCategoryGroups() -> [CategoryGroup] {
+        let parents = todos.filter { item in
+            item.parentId == nil &&
+            (showCompleted || !item.isCompleted) &&
+            (selectedCategoryId == nil || item.categoryId == selectedCategoryId)
+        }.sorted(by: sortItems)
+
+        let grouped = Dictionary(grouping: parents) { $0.categoryId?.uuidString ?? "uncategorized" }
+
+        return grouped.map { key, items in
+            let cat = categories.first { $0.id.uuidString == key }
+            let nodes: [TodoNode] = items.map { parent in
+                let children = todos
+                    .filter { $0.parentId == parent.id && (showCompleted || !$0.isCompleted) }
+                    .sorted(by: sortItems)
+                    .map { TodoNode(item: $0, children: nil) }
+                return TodoNode(item: parent, children: children.isEmpty ? nil : children)
             }
+            return CategoryGroup(id: key, category: cat, nodes: nodes)
+        }
+        .sorted {
+            if $0.category == nil { return false }
+            if $1.category == nil { return true }
+            return $0.category!.name < $1.category!.name
+        }
     }
+
+    private func sortItems(_ a: TodoItem, _ b: TodoItem) -> Bool {
+        if a.priority.rawValue != b.priority.rawValue {
+            return a.priority.rawValue > b.priority.rawValue
+        }
+        switch (a.dueDate, b.dueDate) {
+        case (.some(let da), .some(let db)): return da < db
+        case (.some, .none): return true
+        case (.none, .some): return false
+        default: return a.createdAt < b.createdAt
+        }
+    }
+
+    // MARK: - Ranking
+
+    var rankedTodos: [TodoItem] {
+        let incomplete = todos.filter { !$0.isCompleted }
+        let ordered = rankingOrder.compactMap { id in incomplete.first { $0.id == id } }
+        let newItems = incomplete.filter { !rankingOrder.contains($0.id) }
+        return ordered + newItems
+    }
+
+    func moveRanking(from source: IndexSet, to destination: Int) {
+        var ids = rankedTodos.map { $0.id }
+        ids.move(fromOffsets: source, toOffset: destination)
+        rankingOrder = ids
+        saveRankingOrder()
+    }
+
+    // MARK: - Calendar
 
     func todos(for date: Date) -> [TodoItem] {
         let cal = Calendar.current
@@ -47,11 +111,18 @@ final class TodoViewModel: ObservableObject {
         return categories.first { $0.id == id }
     }
 
+    // Top-level items that can be selected as parent (excluding self)
+    func availableParents(excluding id: UUID? = nil) -> [TodoItem] {
+        todos.filter { $0.parentId == nil && $0.id != id }
+    }
+
     // MARK: - CRUD Todos
 
     func add(_ item: TodoItem) {
         todos.append(item)
+        rankingOrder.append(item.id)
         saveTodos()
+        saveRankingOrder()
         NotificationService.shared.schedule(for: item)
     }
 
@@ -75,20 +146,19 @@ final class TodoViewModel: ObservableObject {
     }
 
     func delete(_ item: TodoItem) {
+        // Cascade: delete children first
+        todos.filter { $0.parentId == item.id }.forEach { child in
+            NotificationService.shared.cancel(notificationId: child.notificationId)
+            rankingOrder.removeAll { $0 == child.id }
+        }
+        todos.removeAll { $0.parentId == item.id }
+
         NotificationService.shared.cancel(notificationId: item.notificationId)
         todos.removeAll { $0.id == item.id }
-        saveTodos()
-    }
+        rankingOrder.removeAll { $0 == item.id }
 
-    func delete(at offsets: IndexSet, in list: [TodoItem]) {
-        let ids = offsets.map { list[$0].id }
-        ids.forEach { id in
-            if let item = todos.first(where: { $0.id == id }) {
-                NotificationService.shared.cancel(notificationId: item.notificationId)
-            }
-        }
-        todos.removeAll { ids.contains($0.id) }
         saveTodos()
+        saveRankingOrder()
     }
 
     // MARK: - CRUD Categories
@@ -140,6 +210,19 @@ final class TodoViewModel: ObservableObject {
         } else {
             categories = Category.defaults
             saveCategories()
+        }
+    }
+
+    private func saveRankingOrder() {
+        if let data = try? JSONEncoder().encode(rankingOrder) {
+            UserDefaults.standard.set(data, forKey: rankingKey)
+        }
+    }
+
+    private func loadRankingOrder() {
+        if let data = UserDefaults.standard.data(forKey: rankingKey),
+           let decoded = try? JSONDecoder().decode([UUID].self, from: data) {
+            rankingOrder = decoded
         }
     }
 }
